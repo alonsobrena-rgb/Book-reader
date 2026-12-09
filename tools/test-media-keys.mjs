@@ -42,6 +42,18 @@ function initStubs() {
     addEventListener() {}, removeEventListener() {},
     onvoiceschanged: null,
     speak(u) {
+      // Simula una voz que nunca suena (falla siempre con un código).
+      if (window.__alwaysFail) {
+        window.__failed = (window.__failed || 0) + 1;
+        setTimeout(() => u.onerror && u.onerror({ error: 'synthesis-failed' }), 10);
+        return;
+      }
+      // Frases muy cortas: terminan rápido (como "1." en una lista).
+      if (window.__shortFast && u.text.replace(/[^\p{L}\p{N}]/gu, '').length < 15) {
+        window.__spoken.push(u.text);
+        setTimeout(() => u.onend && u.onend({}), 20);
+        return;
+      }
       // Simula un teléfono donde la voz choca con el audio de fondo.
       if (window.__conflict && window.__mk && !window.__mk.paused) {
         window.__failed = (window.__failed || 0) + 1;
@@ -205,6 +217,50 @@ async function main() {
   await page2.waitForTimeout(1500);
   const r3 = await page2.evaluate(() => ({ failed: window.__failed || 0, spoken: window.__spoken.length }));
   check('Tras recargar: lee directo, sin fallos', r3.failed === 0 && r3.spoken > 0, JSON.stringify(r3));
+
+  // Escenario 3: frases cortas que terminan rápido NO deben dar error.
+  // (Se simula partiendo el texto en trozos cortos.)
+  const page3 = await browser.newPage();
+  await page3.addInitScript(initStubs);
+  await page3.addInitScript(() => { window.__shortFast = true; });
+  await page3.goto(base + '/', { waitUntil: 'load' });
+  await page3.setInputFiles('#fileInput', PDF);
+  await page3.waitForFunction(() => document.querySelectorAll('.page').length > 0, { timeout: 15000 });
+  await page3.waitForTimeout(800);
+  // Sustituye los primeros párrafos por elementos de lista cortos.
+  await page3.evaluate(() => {
+    const sp = window.speechSynthesis, orig = sp.speak.bind(sp);
+    let n = 0;
+    sp.speak = (u) => { n++; if (n <= 6) { u.text = n + '.'; } return orig(u); };
+  });
+  await page3.click('#fab');
+  await page3.waitForTimeout(1500);
+  const r4 = await page3.evaluate(() => ({
+    spoken: window.__spoken.length,
+    status: (document.querySelector('.tts-status') || {}).textContent || '',
+    fab: document.getElementById('fab').textContent,
+  }));
+  check('Frases cortas ("1.", "2."…) no detienen la lectura', r4.fab === '⏸' && !/no está leyendo/.test(r4.status) && r4.spoken > 6,
+    JSON.stringify(r4));
+
+  // Escenario 4: voz que nunca suena => tras 2 recuperaciones muestra el
+  // error CON el código, para poder diagnosticar.
+  const page4 = await browser.newPage();
+  await page4.addInitScript(initStubs);
+  await page4.addInitScript(() => { window.__alwaysFail = true; });
+  await page4.goto(base + '/', { waitUntil: 'load' });
+  await page4.setInputFiles('#fileInput', PDF);
+  await page4.waitForFunction(() => document.querySelectorAll('.page').length > 0, { timeout: 15000 });
+  await page4.waitForTimeout(800);
+  await page4.click('#fab');
+  await page4.waitForTimeout(4000);
+  const r5 = await page4.evaluate(() => ({
+    failed: window.__failed || 0,
+    status: (document.querySelector('.tts-status') || {}).textContent || '',
+    fab: document.getElementById('fab').textContent,
+  }));
+  check('Voz rota: reintenta antes de rendirse', r5.failed >= 9, 'intentos=' + r5.failed);
+  check('Voz rota: el error muestra el código', /synthesis-failed/.test(r5.status) && r5.fab === '▶', r5.status);
 
   check('Sin errores de página', fails.length === 0, fails.join(' | '));
   await browser.close();

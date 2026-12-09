@@ -625,10 +625,16 @@
   // Cuenta locuciones que "terminan" al instante (voz que no suena). Si pasa
   // varias veces seguidas, se detiene en vez de avanzar hasta el final del PDF.
   let instantEnds = 0;
+  // Intentos de recuperación antes de rendirse (se reinicia al sonar bien).
+  let speechRecoveries = 0;
+  let useDefaultVoice = false; // tras fallar la voz elegida, usa la del sistema
+  let lastSpeechError = '';
 
   function startReading() {
     if (!state.pdfDoc || state.paragraphs.length === 0) return;
     instantEnds = 0;
+    speechRecoveries = 0;
+    lastSpeechError = '';
     closeMenu(); // deja ver el PDF mientras lee
     if (isOffline()) setStatus(null); // limpia errores previos al reintentar
     if (state.isPaused) { resumeReading(); return; } // reanudar
@@ -733,7 +739,7 @@
     state.currentChunkIndex = ci; // recuerda el punto para reanudar
 
     const utter = new SpeechSynthesisUtterance(chunks[ci]);
-    const voice = getSelectedVoice();
+    const voice = useDefaultVoice ? null : getSelectedVoice();
     if (voice) utter.voice = voice;
     utter.lang = voice ? voice.lang : (langSelect.value === 'es' ? 'es-ES' : 'en-US');
     utter.rate = parseFloat(rateSlider.value);
@@ -752,22 +758,37 @@
       state.advanceCurrent = null;
 
       // Cortacircuitos: si la locución "terminó" casi al instante (o falló),
-      // la voz no está sonando; tras varias seguidas, detener y avisar.
+      // la voz no está sonando. Las frases muy cortas (p. ej. "1." en una
+      // lista) se leen rápido de verdad: no cuentan como fallo.
       const elapsed = Date.now() - speakTime;
-      if (failed || elapsed < 250) instantEnds++;
-      else instantEnds = 0;
-      if (instantEnds >= 3 && mediaKeysActive()) {
-        // La voz falla con el audio de fondo activo: lo apaga y reintenta
-        // el mismo fragmento, en vez de detener la lectura.
+      const letters = ((utter.text || "").match(/[\p{L}\p{N}]/gu) || []).length;
+      const tooShort = letters < 15;
+      if (failed || (elapsed < 250 && !tooShort)) {
+        instantEnds++;
+        if (!failed) lastSpeechError = 'termina al instante';
+      } else if (!tooShort || elapsed >= 250) {
         instantEnds = 0;
-        disableMediaKeys();
-        console.warn('Voz del sistema falla con el audio de fondo: desactivado.');
-        if (state.isReading) setTimeout(() => speakChunks(chunks, ci, pIndex), 300);
+        speechRecoveries = 0; // la voz suena bien
+      }
+      if (instantEnds >= 3 && speechRecoveries < 2) {
+        // Antes de rendirse, intenta recuperar la voz:
+        //  1º apaga el audio de fondo (audífonos) y reinicia la voz;
+        //  2º además lee con la voz por defecto del sistema.
+        instantEnds = 0;
+        speechRecoveries++;
+        if (mediaKeysActive()) disableMediaKeys();
+        if (speechRecoveries >= 2) useDefaultVoice = true;
+        console.warn('Voz del sistema fallando; recuperación', speechRecoveries, lastSpeechError);
+        try { synth.cancel(); } catch (e) {}
+        if (state.isReading) setTimeout(() => {
+          if (state.isReading && !state.isPaused) speakChunks(chunks, ci, pIndex);
+        }, 1000);
         return;
       }
       if (instantEnds >= 3) {
         instantEnds = 0;
-        setStatus('La voz del navegador no está leyendo. Prueba otra voz en el menú o recarga la página.', true);
+        setStatus('La voz del navegador no está leyendo (' + (lastSpeechError || 'sin detalle') +
+          '). Prueba otra voz en el menú, activa "Voz offline" o recarga la página.', true);
         stopReading();
         return;
       }
@@ -780,6 +801,7 @@
     utter.onerror = (e) => {
       if (e.error === 'interrupted' || e.error === 'canceled') return;
       console.warn('Error de síntesis:', e.error);
+      lastSpeechError = e.error || 'error';
       advance(true);
     };
 
@@ -1452,6 +1474,7 @@
   voiceSelect.addEventListener('change', () => {
     // Recuerda la voz elegida para este idioma.
     try { localStorage.setItem('lector-pdf-voice-' + langSelect.value, voiceSelect.value); } catch (e) {}
+    useDefaultVoice = false; // el usuario eligió otra voz: probarla
     // Si cambia la voz durante la lectura, reinicia desde el párrafo actual.
     if (state.isReading) {
       const idx = state.currentIndex;
