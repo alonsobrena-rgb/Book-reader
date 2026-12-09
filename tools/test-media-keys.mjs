@@ -76,6 +76,29 @@ function initStubs() {
   }
 }
 
+// Módulo de voz offline simulado (igual que en test-offline-playback).
+const MOCK_TTS = `
+function wavBlob(seconds, freq) {
+  const sr = 8000, n = Math.floor(sr * seconds);
+  const buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  w(0,'RIFF'); dv.setUint32(4, 36 + n*2, true); w(8,'WAVE'); w(12,'fmt ');
+  dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,sr,true); dv.setUint32(28,sr*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+  w(36,'data'); dv.setUint32(40,n*2,true);
+  for (let i=0;i<n;i++) dv.setInt16(44+i*2, Math.round(Math.sin(2*Math.PI*freq*i/sr)*6000), true);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+export async function stored() { return ['es_ES-sharvard-medium','es_MX-claude-high','es_AR-daniela-high','es_ES-davefx-medium','es_MX-ald-medium','en_US-hfc_female-medium','en_US-amy-medium','en_GB-jenny_dioco-medium','en_US-ryan-high','en_US-hfc_male-medium']; }
+export async function download() { return; }
+export async function voices() { return (await stored()).map(k => ({ key: k })); }
+export async function predict({ text }) {
+  window.__ttsCalls = (window.__ttsCalls || 0) + 1;
+  await new Promise(r => setTimeout(r, 60));  // simula un pequeño tiempo de generación
+  return wavBlob(0.4, 330);
+}
+`;
+
 async function main() {
   await new Promise((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -243,9 +266,12 @@ async function main() {
   check('Frases cortas ("1.", "2."…) no detienen la lectura', r4.fab === '⏸' && !/no está leyendo/.test(r4.status) && r4.spoken > 6,
     JSON.stringify(r4));
 
-  // Escenario 4: voz que nunca suena => tras 2 recuperaciones muestra el
-  // error CON el código, para poder diagnosticar.
+  // Escenario 4: la voz del teléfono nunca suena (synthesis-failed) =>
+  // tras reintentar, cambia sola a la voz offline y sigue leyendo.
   const page4 = await browser.newPage();
+  page4.on('pageerror', (e) => fails.push('pageerror4: ' + e.message));
+  await page4.route('**/@diffusionstudio/vits-web**', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/javascript', body: MOCK_TTS }));
   await page4.addInitScript(initStubs);
   await page4.addInitScript(() => { window.__alwaysFail = true; });
   await page4.goto(base + '/', { waitUntil: 'load' });
@@ -253,14 +279,24 @@ async function main() {
   await page4.waitForFunction(() => document.querySelectorAll('.page').length > 0, { timeout: 15000 });
   await page4.waitForTimeout(800);
   await page4.click('#fab');
-  await page4.waitForTimeout(4000);
+  await page4.waitForFunction(() => {
+    const a = document.getElementById('ttsAudio');
+    return a && !a.paused && (a.src || '').startsWith('blob:');
+  }, { timeout: 15000 }).catch(() => {});
   const r5 = await page4.evaluate(() => ({
     failed: window.__failed || 0,
+    offline: document.getElementById('offlineToggle').checked,
+    saved: localStorage.getItem('lector-pdf-engine'),
+    audioPlaying: !document.getElementById('ttsAudio').paused,
+    toast: (document.querySelector('.toast') || {}).textContent || '',
     status: (document.querySelector('.tts-status') || {}).textContent || '',
     fab: document.getElementById('fab').textContent,
   }));
-  check('Voz rota: reintenta antes de rendirse', r5.failed >= 9, 'intentos=' + r5.failed);
-  check('Voz rota: el error muestra el código', /synthesis-failed/.test(r5.status) && r5.fab === '▶', r5.status);
+  check('Voz rota: reintenta antes de cambiar', r5.failed >= 9, 'intentos=' + r5.failed);
+  check('Voz rota: cambia sola a la voz offline (y lo recuerda)', r5.offline && r5.saved === 'offline', JSON.stringify(r5));
+  check('Voz rota: sigue leyendo con la voz offline', r5.audioPlaying && r5.fab === '⏸' && !/no está leyendo/.test(r5.status),
+    `audio=${r5.audioPlaying} fab=${r5.fab}`);
+  check('Voz rota: avisa el motivo', /synthesis-failed/.test(r5.toast), r5.toast);
 
   check('Sin errores de página', fails.length === 0, fails.join(' | '));
   await browser.close();

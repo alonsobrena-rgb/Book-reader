@@ -666,6 +666,31 @@
     speakParagraph(startIndex);
   }
 
+  // La voz del sistema falló sin remedio: activa la voz offline (y lo
+  // recuerda) y continúa la lectura desde el párrafo `index`.
+  function switchToOfflineVoice(index, reason) {
+    console.warn('Voz del sistema rota (' + reason + '): cambio a voz offline.');
+    stopReading();
+    state.engine = 'offline';
+    offlineToggle.checked = true;
+    try { localStorage.setItem('lector-pdf-engine', 'offline'); } catch (e) {}
+    showToast('La voz del teléfono falló (' + reason + '). Sigo con la "Voz offline".', 6000);
+    if (index < 0 || index >= state.paragraphs.length) return;
+    state.isReading = true;
+    state.isPaused = false;
+    acquireWakeLock();
+    updateControls();
+    unlockAudio();
+    ensureOfflineVoice()
+      .then(() => { if (state.isReading && isOffline()) speakParagraph(index); })
+      .catch((e) => {
+        console.warn('Voz offline no disponible:', e);
+        stopReading();
+        setStatus('La voz del teléfono falló (' + reason + ') y la voz offline no cargó ' +
+          '(necesita internet la primera vez). Revisa la conexión y toca ▶.', true);
+      });
+  }
+
   // Reanuda desde donde se quedó.
   function resumeReading() {
     state.isPaused = false;
@@ -787,9 +812,9 @@
       }
       if (instantEnds >= 3) {
         instantEnds = 0;
-        setStatus('La voz del navegador no está leyendo (' + (lastSpeechError || 'sin detalle') +
-          '). Prueba otra voz en el menú, activa "Voz offline" o recarga la página.', true);
-        stopReading();
+        // La voz del teléfono no funciona: en vez de detenerse, sigue
+        // leyendo desde este mismo párrafo con la voz offline.
+        switchToOfflineVoice(pIndex, lastSpeechError || 'sin detalle');
         return;
       }
 
