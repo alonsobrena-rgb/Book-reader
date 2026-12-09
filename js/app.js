@@ -756,6 +756,15 @@
       const elapsed = Date.now() - speakTime;
       if (failed || elapsed < 250) instantEnds++;
       else instantEnds = 0;
+      if (instantEnds >= 3 && mediaKeysActive()) {
+        // La voz falla con el audio de fondo activo: lo apaga y reintenta
+        // el mismo fragmento, en vez de detener la lectura.
+        instantEnds = 0;
+        disableMediaKeys();
+        console.warn('Voz del sistema falla con el audio de fondo: desactivado.');
+        if (state.isReading) setTimeout(() => speakChunks(chunks, ci, pIndex), 300);
+        return;
+      }
       if (instantEnds >= 3) {
         instantEnds = 0;
         setStatus('La voz del navegador no está leyendo. Prueba otra voz en el menú o recarga la página.', true);
@@ -1223,7 +1232,10 @@
   mediaKeyEl.preload = 'auto';
   mediaKeyEl.setAttribute('playsinline', '');
   let mediaKeyUrl = null;
-  let mediaKeyRetries = 0;
+  // Si el audio de fondo resulta incompatible con la voz de este teléfono, se
+  // desactiva (y se recuerda) para que la lectura funcione igual.
+  let mediaKeysOff = false;
+  try { mediaKeysOff = localStorage.getItem('lector-pdf-mediakeys-off') === '1'; } catch (e) {}
 
   // WAV de ~10s de silencio absoluto (todas las muestras en cero). Chrome
   // solo muestra controles multimedia para audio de 5s o más. Debe ser
@@ -1244,7 +1256,7 @@
 
   function startMediaKeys() {
     if (isOffline()) return; // la voz offline ya usa su propio <audio>
-    mediaKeyRetries = 0;
+    if (mediaKeysOff) { setMediaSession(); setMediaPlaybackState('playing'); return; }
     try {
       if (!mediaKeyUrl) mediaKeyUrl = makeMediaKeyWavUrl();
       if (mediaKeyEl.src !== mediaKeyUrl) mediaKeyEl.src = mediaKeyUrl;
@@ -1266,19 +1278,23 @@
     try { mediaKeyEl.pause(); } catch (e) {}
   }
 
-  // Si el sistema detiene el audio silencioso por su cuenta (p. ej. otra app
-  // tomó el audio un momento) mientras seguimos leyendo, intenta retomarlo
-  // unas pocas veces para no perder los botones de los audífonos.
-  mediaKeyEl.addEventListener('pause', () => {
-    if (isOffline() || !state.isReading || state.isPaused) return;
-    if (mediaKeyRetries >= 3) return;
-    mediaKeyRetries++;
-    setTimeout(() => {
-      if (isOffline() || !state.isReading || state.isPaused || !mediaKeyEl.paused) return;
-      const p = mediaKeyEl.play();
-      if (p && p.catch) p.catch(() => {});
-    }, 500);
-  });
+  // ¿Se usó el audio de fondo? (sospechoso si la voz empieza a fallar). No
+  // se mira si está "en pausa": el sistema puede pausarlo al tomar el audio.
+  function mediaKeysActive() {
+    return !mediaKeysOff && !!mediaKeyEl.src;
+  }
+
+  // Desactiva el audio de fondo para siempre en este teléfono.
+  function disableMediaKeys() {
+    mediaKeysOff = true;
+    try { localStorage.setItem('lector-pdf-mediakeys-off', '1'); } catch (e) {}
+    stopMediaKeys();
+  }
+
+  // Nota: si el sistema pausa por su cuenta el audio silencioso (p. ej. la
+  // voz del teléfono toma el audio), NO se reanuda a la fuerza: pelear por el
+  // audio con la voz la corta y aparece "La voz del navegador no está leyendo".
+
 
   // Interruptor de motor de voz.
   // Modo oscuro del PDF: oscurece las hojas (invierte el lienzo).

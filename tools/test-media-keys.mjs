@@ -42,6 +42,12 @@ function initStubs() {
     addEventListener() {}, removeEventListener() {},
     onvoiceschanged: null,
     speak(u) {
+      // Simula un teléfono donde la voz choca con el audio de fondo.
+      if (window.__conflict && window.__mk && !window.__mk.paused) {
+        window.__failed = (window.__failed || 0) + 1;
+        setTimeout(() => u.onend && u.onend({}), 10);
+        return;
+      }
       current = u; this.speaking = true; window.__spoken.push(u.text);
       timer = setTimeout(() => { this.speaking = false; current = null; u.onend && u.onend({}); }, 300);
     },
@@ -157,6 +163,48 @@ async function main() {
   s = await snap();
   check('Stop: audio silencioso detenido', s.silentPlaying === false);
   check('Stop: playbackState = none', s.playback === 'none', s.playback);
+
+  // Escenario 2: la voz falla mientras suena el audio de fondo => se apaga
+  // el audio de fondo y la lectura sigue (sin el mensaje de error).
+  const page2 = await browser.newPage();
+  page2.on('pageerror', (e) => fails.push('pageerror2: ' + e.message));
+  await page2.addInitScript(initStubs);
+  await page2.addInitScript(() => {
+    window.__conflict = true;
+    const origPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (this.id !== 'ttsAudio' && this.loop) window.__mk = this;
+      return origPlay.call(this);
+    };
+  });
+  await page2.goto(base + '/', { waitUntil: 'load' });
+  await page2.setInputFiles('#fileInput', PDF);
+  await page2.waitForFunction(() => document.querySelectorAll('.page').length > 0, { timeout: 15000 });
+  await page2.waitForTimeout(800);
+  await page2.click('#fab');
+  await page2.waitForTimeout(2500);
+  const r2 = await page2.evaluate(() => ({
+    failed: window.__failed || 0,
+    spoken: window.__spoken.length,
+    off: localStorage.getItem('lector-pdf-mediakeys-off'),
+    mkPaused: window.__mk ? window.__mk.paused : null,
+    status: (document.querySelector('.tts-status') || {}).textContent || '',
+    fab: document.getElementById('fab').textContent,
+  }));
+  check('Choque simulado: la voz falló con el audio de fondo', r2.failed >= 3, 'fallos=' + r2.failed);
+  check('Choque: se desactiva el audio de fondo', r2.off === '1' && r2.mkPaused === true, JSON.stringify(r2));
+  check('Choque: la lectura sigue sin error', r2.spoken > 0 && r2.fab === '⏸' && !/no está leyendo/.test(r2.status),
+    `leídas=${r2.spoken} fab=${r2.fab} estado="${r2.status}"`);
+
+  // Al recargar recuerda que está desactivado (no vuelve a fallar).
+  await page2.reload({ waitUntil: 'load' });
+  await page2.setInputFiles('#fileInput', PDF);
+  await page2.waitForFunction(() => document.querySelectorAll('.page').length > 0, { timeout: 15000 });
+  await page2.waitForTimeout(800);
+  await page2.click('#fab');
+  await page2.waitForTimeout(1500);
+  const r3 = await page2.evaluate(() => ({ failed: window.__failed || 0, spoken: window.__spoken.length }));
+  check('Tras recargar: lee directo, sin fallos', r3.failed === 0 && r3.spoken > 0, JSON.stringify(r3));
 
   check('Sin errores de página', fails.length === 0, fails.join(' | '));
   await browser.close();
