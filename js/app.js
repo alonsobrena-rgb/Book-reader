@@ -964,11 +964,13 @@
    * ==================================================================== */
 
   // Catálogo de voces offline (modelos Piper de rhasspy/piper-voices).
+  // Solo voces incluidas en el catálogo de @diffusionstudio/vits-web: con
+  // otra, la librería pide "undefined.json" y falla con "Entry not found"
+  // (pasó con es_AR-daniela-high). Comprobar con tools/check-offline-voices.mjs.
   const OFFLINE_VOICE_OPTIONS = {
     es: [
       { id: 'es_ES-sharvard-medium', label: 'Sharvard ♀ · España' },
       { id: 'es_MX-claude-high', label: 'Claude ♀ · México (alta)' },
-      { id: 'es_AR-daniela-high', label: 'Daniela ♀ · Argentina (alta)' },
       { id: 'es_ES-davefx-medium', label: 'Davefx ♂ · España' },
       { id: 'es_MX-ald-medium', label: 'Ald ♂ · México' },
     ],
