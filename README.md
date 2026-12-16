@@ -32,6 +32,7 @@ no necesita servidor ni instalación.
   pantalla bloqueada / en segundo plano** y muestra controles en la pantalla de
   bloqueo. Se activa con el interruptor del menú; descarga el modelo de voz la
   primera vez (necesita internet esa vez).
+- 🔢 **Número de página** en la esquina inferior derecha de cada hoja (p. ej. «12 / 240»).
 - ⌨️ Atajo: barra espaciadora para leer / pausar.
 - 🎧 **Botón de los audífonos**: el botón de pausa/play de los audífonos
   (Bluetooth o con cable) pausa y reanuda la lectura, igual que en Spotify;

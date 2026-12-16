@@ -167,6 +167,28 @@ body.pdf-dark .page canvas {
   filter: invert(1) hue-rotate(180deg);
 }
 
+/* Número de página: esquina inferior derecha de cada hoja. */
+.page__num {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 4;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(20, 22, 28, 0.72);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+body.pdf-dark .page__num {
+  background: rgba(255, 255, 255, 0.16);
+  color: #e8eaee;
+}
+
 .page__placeholder {
   position: absolute;
   inset: 0;

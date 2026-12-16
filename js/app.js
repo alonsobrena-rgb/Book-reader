@@ -314,6 +314,13 @@
       placeholder.textContent = `Página ${n}`;
       pageEl.appendChild(placeholder);
 
+      // Número de página en la esquina inferior derecha (n / total).
+      const num = document.createElement('div');
+      num.className = 'page__num';
+      num.textContent = `${n} / ${state.pdfDoc.numPages}`;
+      num.setAttribute('aria-label', `Página ${n} de ${state.pdfDoc.numPages}`);
+      pageEl.appendChild(num);
+
       state.pagesWrapper.appendChild(pageEl);
       state.pageEls[n] = pageEl;
     }
