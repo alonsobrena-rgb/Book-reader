@@ -94,6 +94,8 @@
       <button id="stopBtn" class="btn btn--stop" disabled>⏹ Parar</button>
       <button id="nextBtn" class="btn btn--nav" title="Párrafo siguiente" disabled>⏭</button>
     </div>
+
+    <p id="appVersion" class="app-version"></p>
   </div>
 
   <!-- Panel de búsqueda (oculto por defecto) -->
@@ -150,7 +152,7 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', async () => {
         try {
-          await navigator.serviceWorker.register('sw.js');
+          await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
           // Aislar el origen acelera la voz offline (multi-núcleo); requiere
           // una única recarga para que el SW aplique las cabeceras.
           if (!self.crossOriginIsolated && navigator.serviceWorker.controller

@@ -52,6 +52,11 @@
   const emptyState  = document.getElementById('emptyState');
 
   const synth = window.speechSynthesis;
+
+  // Versión visible al pie del menú (igual que CACHE en sw.js).
+  const APP_VERSION = '38';
+  const appVersionEl = document.getElementById('appVersion');
+  if (appVersionEl) appVersionEl.textContent = 'Versión ' + APP_VERSION;
   const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   // ---- Estado global ----

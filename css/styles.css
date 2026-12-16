@@ -189,6 +189,14 @@ body.pdf-dark .page__num {
   color: #e8eaee;
 }
 
+/* Versión de la app (al pie del menú), para saber si ya se actualizó. */
+.app-version {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #8a909c;
+}
+
 .page__placeholder {
   position: absolute;
   inset: 0;
