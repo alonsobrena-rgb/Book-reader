@@ -33,6 +33,7 @@ no necesita servidor ni instalación.
   bloqueo. Se activa con el interruptor del menú; descarga el modelo de voz la
   primera vez (necesita internet esa vez).
 - 🔢 **Número de página** en la esquina inferior derecha de cada hoja (p. ej. «12 / 240»).
+- ⛶ **Pantalla completa**: oculta la barra de Android (los 3 botones); deslizando desde abajo aparece un momento. La app instalada ya abre así.
 - ⌨️ Atajo: barra espaciadora para leer / pausar.
 - 🎧 **Botón de los audífonos**: el botón de pausa/play de los audífonos
   (Bluetooth o con cable) pausa y reanuda la lectura, igual que en Spotify;

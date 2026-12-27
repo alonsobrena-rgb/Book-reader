@@ -1,7 +1,7 @@
 /* Service Worker: cachea toda la app (incluido PDF.js local) para que funcione
  * 100% sin internet una vez instalada. Los PDFs los abre el usuario. */
 // Al publicar cambios, sube este número y APP_VERSION en js/app.js.
-const CACHE = 'lector-pdf-v38';
+const CACHE = 'lector-pdf-v39';
 const SHELL = [
   './',
   './index.html',

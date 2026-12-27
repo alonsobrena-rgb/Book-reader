@@ -41,6 +41,7 @@
   const fabNext     = document.getElementById('fabNext');
   const offlineToggle = document.getElementById('offlineToggle');
   const darkPdfToggle = document.getElementById('darkPdfToggle');
+  const fullscreenToggle = document.getElementById('fullscreenToggle');
   const offlineVoiceSelect = document.getElementById('offlineVoiceSelect');
   const audioEl     = document.getElementById('ttsAudio');
   const libraryBtn  = document.getElementById('libraryBtn');
@@ -54,7 +55,7 @@
   const synth = window.speechSynthesis;
 
   // Versión visible al pie del menú (igual que CACHE en sw.js).
-  const APP_VERSION = '38';
+  const APP_VERSION = '39';
   const appVersionEl = document.getElementById('appVersion');
   if (appVersionEl) appVersionEl.textContent = 'Versión ' + APP_VERSION;
   const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -1364,6 +1365,50 @@
     try { localStorage.setItem('lector-pdf-dark', on ? '1' : '0'); } catch (e) {}
   }
   darkPdfToggle.addEventListener('change', () => applyDarkPdf(darkPdfToggle.checked));
+
+  /* ---- Pantalla completa: oculta la barra de Android (los 3 botones) y la
+   * de estado. Deslizando desde abajo vuelven a salir un momento.
+   * - App instalada: el manifiesto ya la abre en pantalla completa.
+   * - Navegador: se usa la Fullscreen API, que exige un toque del usuario;
+   *   si está activada, se entra con el primer toque en la app. */
+  const fsSupported = !!(document.documentElement.requestFullscreen ||
+    document.documentElement.webkitRequestFullscreen);
+  let fsWanted = false;
+  try { fsWanted = localStorage.getItem('lector-pdf-fullscreen') === '1'; } catch (e) {}
+
+  function isFullscreenNow() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement) ||
+      (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches);
+  }
+  function enterFullscreen() {
+    if (!fsSupported || document.fullscreenElement || document.webkitFullscreenElement) return;
+    const el = document.documentElement;
+    try {
+      const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' })
+        : el.webkitRequestFullscreen();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+  }
+  function exitFullscreen() {
+    if (!(document.fullscreenElement || document.webkitFullscreenElement)) return;
+    try {
+      const p = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+  }
+  function setFullscreenWanted(on) {
+    fsWanted = on;
+    try { localStorage.setItem('lector-pdf-fullscreen', on ? '1' : '0'); } catch (e) {}
+    if (on) enterFullscreen(); else exitFullscreen();
+  }
+  fullscreenToggle.checked = fsWanted || isFullscreenNow();
+  if (!fsSupported) fullscreenToggle.closest('.menu-row').hidden = true;
+  fullscreenToggle.addEventListener('change', () => setFullscreenWanted(fullscreenToggle.checked));
+  // Si está activada, vuelve a pantalla completa con el siguiente toque
+  // (al abrir la app o tras salir con el gesto de "atrás").
+  document.addEventListener('pointerup', (e) => {
+    if (fsWanted && !isFullscreenNow() && e.target !== fullscreenToggle) enterFullscreen();
+  });
 
   offlineToggle.addEventListener('change', () => {
     state.engine = offlineToggle.checked ? 'offline' : 'system';
